@@ -1,0 +1,83 @@
+name: GitPulse
+description: Auto-updating GitHub Dev Card for your README and weekly follower reports (who followed, who unfollowed).
+author: HemashreeVI
+branding:
+  icon: activity
+  color: purple
+
+inputs:
+  mode:
+    description: "What to run: card, followers or both"
+    default: card
+  username:
+    description: GitHub username (defaults to the repository owner)
+    default: ""
+  theme:
+    description: "Card theme: midnight, light, neon, sunset or forest"
+    default: midnight
+  card-path:
+    description: Where to write the card SVG
+    default: gitpulse-card.svg
+  animate:
+    description: Fade-in animation on the card
+    default: "true"
+  snapshot-path:
+    description: Where to keep the follower snapshot
+    default: .gitpulse/followers.json
+  issue:
+    description: Open an issue with the follower report (GitHub emails it to you)
+    default: "true"
+  report-unchanged:
+    description: Open a report even when nothing changed
+    default: "false"
+  commit:
+    description: Commit the updated files back to the repository
+    default: "true"
+  token:
+    description: Token for the GitHub API (the default works)
+    default: ${{ github.token }}
+
+outputs:
+  gained:
+    description: New followers since the last run
+    value: ${{ steps.run.outputs.gained }}
+  lost:
+    description: Unfollows since the last run
+    value: ${{ steps.run.outputs.lost }}
+  issue:
+    description: URL of the report issue, if one was opened
+    value: ${{ steps.run.outputs.issue }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/action/index.mjs"
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_USERNAME: ${{ inputs.username }}
+        INPUT_THEME: ${{ inputs.theme }}
+        INPUT_CARD_PATH: ${{ inputs.card-path }}
+        INPUT_ANIMATE: ${{ inputs.animate }}
+        INPUT_SNAPSHOT_PATH: ${{ inputs.snapshot-path }}
+        INPUT_ISSUE: ${{ inputs.issue }}
+        INPUT_REPORT_UNCHANGED: ${{ inputs.report-unchanged }}
+        INPUT_TOKEN: ${{ inputs.token }}
+    - if: inputs.commit == 'true'
+      shell: bash
+      env:
+        CARD_PATH: ${{ inputs.card-path }}
+        SNAPSHOT_PATH: ${{ inputs.snapshot-path }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        for p in "$CARD_PATH" "$SNAPSHOT_PATH"; do
+          if [ -e "$p" ]; then git add -- "$p"; fi
+        done
+        if git diff --cached --quiet; then
+          echo "Nothing changed."
+        else
+          git commit -m "GitPulse: update card and follower snapshot [skip ci]"
+          git push
+        fi
